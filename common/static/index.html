@@ -52,7 +52,7 @@ pre.diff .a{background:var(--add)}pre.diff .d{background:var(--del)}pre.diff .h{
 </head>
 <body>
 <header>
-  <h1>Deep Agents Playground</h1>
+  <h1 id="title">Deep Agents Playground</h1><span class="mute" id="subtitle"></span>
   <label class="mute">Hub repo</label><select id="repo"></select>
   <button id="newRepo">+ New</button><button id="delRepo" title="Delete repo">🗑</button>
   <label class="mute">Model</label><select id="model"></select>
@@ -184,9 +184,11 @@ $('#f').onsubmit=e=>{e.preventDefault();const t=$('#prompt').value.trim();if(!t|
 $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};
 
 (async()=>{
+  const cfg=await api('/api/config');document.title=cfg.title;$('#title').textContent=cfg.title;$('#subtitle').textContent=cfg.subtitle;
+  if(!cfg.admin){$('#newRepo').style.display=$('#delRepo').style.display='none'}
   const ms=await api('/api/models');$('#model').innerHTML=ms.map(m=>`<option value="${m.id}">${m.label}</option>`).join('');
   let rs=await api('/hub/repos');
-  if(!rs.length){await api('/hub/repos/my-agent',{method:'POST'});
+  if(!rs.length&&cfg.admin){await api('/hub/repos/my-agent',{method:'POST'});
     await api('/hub/repos/my-agent/file',{method:'PUT',body:JSON.stringify({path:'AGENTS.md',content:'# Agent memory\n\nStanding instructions for this agent. Edit me; I am loaded into the system prompt.\n',message:'init'})})}
   await loadRepos();
 })();

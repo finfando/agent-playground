@@ -2,3 +2,4 @@ deepagents
 fastapi
 uvicorn[standard]
 langchain-anthropic
+httpx
