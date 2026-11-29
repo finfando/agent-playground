@@ -181,3 +181,19 @@ def test_standalone_retries_on_stale_blob_sha(fake):
     r = b.edit("/f.md", "line1", "MINE")   # 409 on first put -> re-read -> reapply on the rival's version
     assert r.error is None and len(calls) == 2
     assert GitHubBackend(mk_gh(fake)).read("/f.md").file_data["content"] == "MINE\nRIVAL\n"  # both edits kept
+
+
+@pytest.mark.parametrize("name", list(BACKENDS))
+def test_empty_repo_is_bootstrapped_then_works(name):
+    """A brand-new repo has no commits; Git Data API refuses it, so the client bootstraps via Contents API."""
+    with Server(empty=True) as fake:
+        gh = mk_gh(fake)
+        assert gh.ref_sha() is None
+        b = BACKENDS[name](gh)
+        assert b.ls("/").entries == []                       # reading an empty repo is fine
+        assert b.write("/first.md", "hello\n").error is None
+        assert b.read("/first.md").file_data["content"] == "hello\n"
+        refs = fake.gh.refs
+        assert set(refs) == {"main", "agent/memory"}
+        assert set(fake.gh.flat(refs["main"])) == {"README.md"}   # only the bootstrap README on main
+        assert "memory/first.md" in fake.gh.flat(refs["agent/memory"])

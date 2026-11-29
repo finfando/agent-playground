@@ -1,0 +1,10 @@
+Metadata-Version: 2.4
+Name: agent-playground
+Version: 0.1.0
+Summary: Deep Agents playground with Context-Hub-style and GitHub-backed memory
+Requires-Python: >=3.11
+Requires-Dist: deepagents
+Requires-Dist: fastapi
+Requires-Dist: uvicorn[standard]
+Requires-Dist: httpx
+Requires-Dist: langchain-anthropic

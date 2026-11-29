@@ -102,17 +102,24 @@ class GitHub:
         try:
             return self.request("GET", f"/git/ref/heads/{branch or self.branch}")["object"]["sha"]
         except GitHubError as e:
-            if e.not_found:
+            if e.not_found or (e.status == 409 and "empty" in str(e).lower()):
                 return None
             raise
+
+    def _bootstrap_empty_repo(self) -> str:
+        """The Git Data API refuses empty repos; the Contents API can create the first commit
+        (on the default branch). Only ever runs once, and only for a repo with no commits at all."""
+        text = ("# Agent memory store\n\nCommits on the `%s` branch under `%s` are written by the "
+                "Deep Agents playground.\n" % (self.branch, self.prefix))
+        body = {"message": "[bootstrap] initialize repository",
+                "content": base64.b64encode(text.encode()).decode()}
+        return self.request("PUT", "/contents/README.md", json=body)["commit"]["sha"]
 
     def ensure_branch(self) -> str:
         sha = self.ref_sha()
         if sha:
             return sha
-        base = self.ref_sha(self.default_branch())
-        if base is None:
-            raise GitHubError(409, "repository has no commits yet; push an initial commit first")
+        base = self.ref_sha(self.default_branch()) or self._bootstrap_empty_repo()
         try:
             self.request("POST", "/git/refs", json={"ref": f"refs/heads/{self.branch}", "sha": base})
         except GitHubError as e:

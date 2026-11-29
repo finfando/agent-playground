@@ -24,14 +24,15 @@ def _h(*parts: str) -> str:
 
 
 class FakeGitHub:
-    def __init__(self):
+    def __init__(self, empty: bool = False):
         self.blobs: dict[str, bytes] = {}
         self.trees: dict[str, dict[str, str]] = {}  # tree sha -> {path: blob sha}
         self.commits: dict[str, dict] = {}
         self.refs: dict[str, str] = {}
         self.n = 0
-        files = {"README.md": b"# real project\n", "src/app.py": b"print('hi')\n"}
-        self.refs["main"] = self._commit({p: self._blob(c) for p, c in files.items()}, "initial", None)
+        if not empty:
+            files = {"README.md": b"# real project\n", "src/app.py": b"print('hi')\n"}
+            self.refs["main"] = self._commit({p: self._blob(c) for p, c in files.items()}, "initial", None)
 
     # -- object helpers --
     def _blob(self, data: bytes) -> str:
@@ -86,6 +87,8 @@ def make_app(gh: FakeGitHub) -> FastAPI:
 
     @app.get(P + "/git/ref/heads/{branch:path}")
     def get_ref(o: str, r: str, branch: str):
+        if not gh.refs:
+            raise HTTPException(409, "Git Repository is empty.")
         if branch not in gh.refs:
             raise HTTPException(404, "Not Found")
         return {"object": {"sha": gh.refs[branch]}}
@@ -165,8 +168,10 @@ def make_app(gh: FakeGitHub) -> FastAPI:
         raise HTTPException(404, "Not Found")
 
     def _write(branch: str, path: str, blob: str | None, msg: str, sha: str | None):
-        head = gh.refs[branch]
-        flat = dict(gh.flat(head))
+        head = gh.refs.get(branch)
+        if head is None and gh.refs:
+            raise HTTPException(404, "Branch not found")
+        flat = dict(gh.flat(head)) if head else {}  # no refs at all => first commit of an empty repo
         if path in flat and sha is None and blob is not None:
             raise HTTPException(422, "sha wasn't supplied")
         if path in flat and sha is not None and flat[path] != sha:
@@ -181,7 +186,7 @@ def make_app(gh: FakeGitHub) -> FastAPI:
     @app.put(P + "/contents/{path:path}")
     async def put_contents(o: str, r: str, path: str, req: Request):
         b = await req.json()
-        return _write(b["branch"], path, gh._blob(base64.b64decode(b["content"])), b["message"], b.get("sha"))
+        return _write(b.get("branch") or "main", path, gh._blob(base64.b64decode(b["content"])), b["message"], b.get("sha"))
 
     @app.delete(P + "/contents/{path:path}")
     async def del_contents(o: str, r: str, path: str, req: Request):
@@ -228,8 +233,8 @@ def make_app(gh: FakeGitHub) -> FastAPI:
 class Server:
     """Run the fake on a free port in a thread."""
 
-    def __init__(self):
-        self.gh = FakeGitHub()
+    def __init__(self, empty: bool = False):
+        self.gh = FakeGitHub(empty)
         s = socket.socket(); s.bind(("127.0.0.1", 0)); self.port = s.getsockname()[1]; s.close()
         self.server = uvicorn.Server(uvicorn.Config(make_app(self.gh), host="127.0.0.1", port=self.port, log_level="error"))
         self.thread = threading.Thread(target=self.server.run, daemon=True)

@@ -10,14 +10,34 @@ agent runner (`common/`) and differ only in **where memory lives**:
 | [`github-adapter-playground/`](github-adapter-playground) | stock `ContextHubBackend` + `GitHubHubClient` | a branch + folder of a GitHub repo | `GITHUB_REPO`, `GITHUB_TOKEN` |
 | [`github-standalone-playground/`](github-standalone-playground) | custom `GitHubBackend(BackendProtocol)` | same | same |
 
+Requires [uv](https://docs.astral.sh/uv/). From the repo root (first run creates `.venv` and installs everything):
+
 ```bash
-./hub-playground/run.sh                      # http://localhost:8000, no setup
-export GITHUB_REPO=you/your-repo GITHUB_TOKEN=github_pat_...
-./github-adapter-playground/run.sh           # or ./github-standalone-playground/run.sh
-ANTHROPIC_API_KEY=... ./hub-playground/run.sh   # real models; otherwise the offline `demo` model
+uv sync
 ```
 
-All three launch from the shared venv at `./.venv` (created on first run). Use `PORT=9000` to change the port.
+**1. Local Hub** (no setup; http://localhost:8000):
+
+```bash
+uv run uvicorn --app-dir hub-playground app.main:app --port 8000
+```
+
+**2. GitHub, adapter:**
+
+```bash
+export GITHUB_REPO=you/your-store-repo GITHUB_TOKEN=github_pat_...
+uv run uvicorn --app-dir github-adapter-playground app.main:app --port 8000
+```
+
+**3. GitHub, standalone:**
+
+```bash
+export GITHUB_REPO=you/your-store-repo GITHUB_TOKEN=github_pat_...
+uv run uvicorn --app-dir github-standalone-playground app.main:app --port 8000
+```
+
+Without a model key you get the offline `demo` model (scripted; writes `/memories/notes.md`). For real models:
+`export ANTHROPIC_API_KEY=...` (or `OPENAI_API_KEY`, which also needs `uv add langchain-openai`) before starting. Change `--port` freely.
 
 ## The two GitHub options, side by side
 
@@ -43,20 +63,24 @@ Details and the reasoning live in each catalog's README.
 - Token: fine-grained PAT on the target repo with **Contents: Read and write**. Never commit it.
 - Env: `GITHUB_REPO` (owner/name), `GITHUB_TOKEN`, optional `GITHUB_BRANCH` (default `agent/memory`),
   `GITHUB_PREFIX` (default `memory/`), `GITHUB_API_URL` (GitHub Enterprise).
-- The repo must already have at least one commit (the Git Data API can't write to an empty repo).
+- An **empty** repo is fine: on the first write the client creates an initial `README.md` commit on the default branch (the Git Data API can't write to a repo with no commits), then branches off it. After that `main` is never touched.
+- Use a different `GITHUB_BRANCH` per playground if you run both against the same repo.
 - In the UI the repo is fixed by config; History shows the branch's commits that touch the prefix.
   Commit messages are tagged `[agent]` / `[user]` so you can tell who wrote what.
 
 ## Tests
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt pytest
-PYTHONPATH=. .venv/bin/python -m pytest tests -q
+uv run pytest tests -q
 ```
 `tests/fake_github.py` is an in-memory GitHub that reproduces the failure modes that matter
-(non-fast-forward ref update → 422, stale/missing file sha → 409/422). Both GitHub backends run through the
+(non-fast-forward ref update → 422, stale/missing file sha → 409/422, empty repo → 409). Both GitHub backends run through the
 same behavioural contract (read/write/edit/ls/grep/glob/delete/upload/download, prefix isolation,
-concurrent writers) plus tests that prove each one's conflict-retry path actually fires.
-`python -m tests.fake_github` starts the fake for manual poking (`GITHUB_API_URL=<printed url>`).
+concurrent writers, empty-repo bootstrap) plus tests that prove each one's conflict-retry path actually fires.
+`uv run python -m tests.fake_github` starts the fake for manual poking (`GITHUB_API_URL=<printed url>`).
 
-Not yet tested: against real api.github.com (rate limits, large files >1 MB, secondary rate limits on rapid commits).
+**Verification status:** the read path (tree, blobs, history, diff, ls/read/grep/glob) of both backends was checked against
+real api.github.com. The write path is verified against the fake only: the sandbox this was built in blocks GitHub REST writes,
+so run the commands above with your token against a scratch repo to confirm real-GitHub writes (rate limits, files > 1 MB,
+secondary rate limits on rapid commits are untested).
+
 This is a local dev tool: no auth on the web UI, so don't expose it publicly.

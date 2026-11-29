@@ -8,8 +8,10 @@ The SDK's **`ContextHubBackend` is reused unchanged**; only its client is swappe
 
 You inherit the SDK's cache, 50 ms write batching, rebase-and-retry on conflict, grep/glob/ls semantics.
 
+From the repo root (after `uv sync`):
+
     export GITHUB_REPO=you/repo GITHUB_TOKEN=...   # see ../README.md
-    ./run.sh
+    uv run uvicorn --app-dir github-adapter-playground app.main:app --port 8000
 
 Risk: depends on `ContextHubBackend` internals (the commit-URL shape). Pin your `deepagents` version; the test
 `test_adapter_conflict_path_really_runs` plus the shared contract tests will fail loudly if the SDK changes.
