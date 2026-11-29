@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Deep Agents Playground</title>
+<style>
+:root{--bg:#f7f7f5;--panel:#fff;--ink:#1c1c1a;--mute:#6b6b66;--line:#e4e3de;--acc:#1f6f5c;--acc-bg:#e3f1ed;--warn:#b4531a;--code:#f1f0ec;--add:#e6f4ea;--del:#fdecea}
+@media(prefers-color-scheme:dark){:root{--bg:#161614;--panel:#1e1e1c;--ink:#ecebe6;--mute:#9a9992;--line:#34332f;--acc:#5fc2a8;--acc-bg:#1d332d;--warn:#e69a64;--code:#27261f;--add:#183122;--del:#3a1d1a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 system-ui,sans-serif;height:100vh;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto 1fr}
+header{grid-column:1/-1;display:flex;gap:10px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line);background:var(--panel);flex-wrap:wrap}
+header h1{font-size:15px;margin:0 8px 0 0}
+select,input,textarea,button{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
+button{cursor:pointer}button:hover{border-color:var(--acc)}
+button.primary{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:disabled{opacity:.5;cursor:default}
+.pane{display:flex;flex-direction:column;min-height:0;min-width:0}
+.pane+.pane{border-left:1px solid var(--line)}
+#msgs{flex:1;overflow:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.m{max-width:85%;padding:8px 12px;border-radius:10px;white-space:pre-wrap;word-break:break-word}
+.m.user{align-self:flex-end;background:var(--acc);color:#fff}
+.m.ai{align-self:flex-start;background:var(--panel);border:1px solid var(--line)}
+.m.err{background:var(--del);border:1px solid var(--warn)}
+details.tool{align-self:flex-start;max-width:92%;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:12.5px}
+details.tool summary{cursor:pointer;padding:5px 10px;list-style:none}
+details.tool summary::before{content:"▸ ";color:var(--mute)}details.tool[open] summary::before{content:"▾ "}
+details.tool.hub{border-color:var(--acc)}details.tool.hub summary{background:var(--acc-bg);border-radius:8px}
+details.tool pre{margin:0;padding:8px 10px;overflow:auto;background:var(--code);border-radius:0 0 8px 8px;max-height:240px}
+.pill{font-size:11px;padding:1px 7px;border-radius:99px;background:var(--acc-bg);color:var(--acc);margin-left:6px}
+form#f{display:flex;gap:8px;padding:12px 16px;border-top:1px solid var(--line);background:var(--panel)}
+form#f textarea{flex:1;resize:none;height:44px}
+#sys{display:none;padding:8px 16px;border-bottom:1px solid var(--line)}#sys textarea{width:100%;height:80px}
+.tabs{display:flex;border-bottom:1px solid var(--line);background:var(--panel)}
+.tabs button{border:0;border-radius:0;border-bottom:2px solid transparent;padding:9px 14px;background:none}
+.tabs button.on{border-bottom-color:var(--acc);color:var(--acc);font-weight:600}
+.tabs .sp{flex:1}
+.body{flex:1;min-height:0;display:flex}
+.list{width:210px;overflow:auto;border-right:1px solid var(--line);background:var(--panel)}
+.list div{padding:6px 12px;cursor:pointer;border-bottom:1px solid var(--line);font-size:13px;word-break:break-all}
+.list div:hover{background:var(--acc-bg)}.list div.on{background:var(--acc-bg);color:var(--acc);font-weight:600}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.main textarea{flex:1;border:0;border-radius:0;font:12.5px/1.5 ui-monospace,monospace;resize:none;background:var(--bg)}
+.bar{display:flex;gap:8px;padding:8px 12px;border-top:1px solid var(--line);align-items:center;background:var(--panel)}
+.bar input{flex:1}
+.mute{color:var(--mute);font-size:12px}
+pre.diff{margin:0;padding:12px;overflow:auto;flex:1;font:12px/1.5 ui-monospace,monospace;background:var(--bg)}
+pre.diff .a{background:var(--add)}pre.diff .d{background:var(--del)}pre.diff .h{color:var(--mute)}
+.empty{padding:24px;color:var(--mute)}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 1fr 1fr}.pane+.pane{border-left:0;border-top:1px solid var(--line)}.list{width:130px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Deep Agents Playground</h1>
+  <label class="mute">Hub repo</label><select id="repo"></select>
+  <button id="newRepo">+ New</button><button id="delRepo" title="Delete repo">🗑</button>
+  <label class="mute">Model</label><select id="model"></select>
+  <button id="sysBtn">System prompt</button>
+  <button id="newThread">New thread</button>
+  <span class="mute" id="threadLbl"></span>
+</header>
+
+<section class="pane">
+  <div id="sys"><textarea id="sysText" placeholder="Custom system prompt (blank = default, which explains /memories/)"></textarea></div>
+  <div id="msgs"></div>
+  <form id="f"><textarea id="prompt" placeholder="Message the agent…  (Enter to send, Shift+Enter for newline)"></textarea><button class="primary" id="send">Send</button></form>
+</section>
+
+<section class="pane">
+  <div class="tabs">
+    <button data-t="files" class="on">Files</button><button data-t="history">History</button>
+    <span class="sp"></span><span class="mute" id="headLbl" style="padding:10px"></span>
+  </div>
+  <div class="body" id="filesView">
+    <div class="list" id="fileList"></div>
+    <div class="main">
+      <textarea id="editor" placeholder="Select a file, or create one below" spellcheck="false"></textarea>
+      <div class="bar"><input id="path" placeholder="path/in/repo.md (mounted at /memories/…)"><button id="save" class="primary">Commit</button><button id="del">Delete</button></div>
+    </div>
+  </div>
+  <div class="body" id="histView" style="display:none">
+    <div class="list" id="commitList"></div>
+    <div class="main"><pre class="diff" id="diff"><span class="h">Select a commit</span></pre>
+      <div class="bar"><span class="mute" id="commitInfo" style="flex:1"></span><button id="viewTree">Browse files @ commit</button><button id="restore">Restore this version</button></div></div>
+  </div>
+</section>
+
+<script>
+const $=s=>document.querySelector(s);
+const api=(p,o={})=>fetch(p,{headers:{'content-type':'application/json'},...o}).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);return r.json()});
+let repo=null,thread=null,head=null,files={},cur=null,commits=[],selCommit=null,busy=false;
+const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+
+async function loadRepos(sel){
+  const rs=await api('/hub/repos');
+  $('#repo').innerHTML=rs.map(r=>`<option>${r.repo_handle}</option>`).join('')||'<option value="">(none)</option>';
+  repo=sel||$('#repo').value||null; if(repo)$('#repo').value=repo; await refresh();
+}
+async function refresh(){
+  if(!repo){files={};commits=[];head=null;renderFiles();renderCommits();return}
+  const t=await api(`/hub/repos/${repo}/tree`);files=t.files;head=t.hash;
+  commits=await api(`/hub/repos/${repo}/commits`);
+  $('#headLbl').textContent=head?`HEAD ${head.slice(0,8)} · ${commits.length} commits`:'no commits yet';
+  renderFiles();renderCommits();
+}
+function renderFiles(){
+  const ps=Object.keys(files).sort();
+  $('#fileList').innerHTML=ps.length?ps.map(p=>`<div data-p="${esc(p)}" class="${p===$('#path').value?'on':''}">${esc(p)}</div>`).join(''):'<div class="empty">Empty repo. Ask the agent to save something to /memories/, or commit a file here.</div>';
+}
+$('#fileList').onclick=e=>{const p=e.target.dataset?.p;if(p){$('#path').value=p;$('#editor').value=files[p];renderFiles()}};
+$('#save').onclick=async()=>{
+  if(!repo)return;const p=$('#path').value.trim();if(!p)return alert('Enter a path');
+  try{await api(`/hub/repos/${repo}/file`,{method:'PUT',body:JSON.stringify({path:p,content:$('#editor').value})});await refresh()}catch(e){alert(e.message)}
+};
+$('#del').onclick=async()=>{
+  const p=$('#path').value.trim();if(!p||!(p in files))return;
+  await api(`/hub/repos/${repo}/file?path=${encodeURIComponent(p)}`,{method:'DELETE'});$('#path').value='';$('#editor').value='';await refresh()
+};
+
+function renderCommits(){
+  $('#commitList').innerHTML=commits.length?commits.map(c=>`<div data-h="${c.hash}" class="${c.hash===selCommit?'on':''}">${c.hash.slice(0,8)} <span class="pill">${c.author}</span><br><span class="mute">${esc(c.message)}</span></div>`).join(''):'<div class="empty">No commits</div>';
+}
+$('#commitList').onclick=async e=>{
+  const el=e.target.closest('[data-h]');if(!el)return;selCommit=el.dataset.h;renderCommits();
+  const c=commits.find(x=>x.hash===selCommit);$('#commitInfo').textContent=new Date(c.created_at).toLocaleString()+' · '+c.author;
+  const d=await api(`/hub/repos/${repo}/diff?b=${selCommit}`);
+  $('#diff').innerHTML=d.diff?d.diff.split('\n').map(l=>`<div class="${/^(--- a\/|\+\+\+ b\/|@@)/.test(l)?'h':l[0]=='+'?'a':l[0]=='-'?'d':''}">${esc(l)}</div>`).join(''):'<span class="h">(no changes)</span>';
+};
+$('#restore').onclick=async()=>{
+  if(!selCommit||!confirm('Create a new commit restoring the tree from '+selCommit.slice(0,8)+'?'))return;
+  await api(`/hub/repos/${repo}/restore`,{method:'POST',body:JSON.stringify({hash:selCommit})});await refresh()
+};
+$('#viewTree').onclick=async()=>{
+  if(!selCommit)return;const t=await api(`/hub/repos/${repo}/tree?ref=${selCommit}`);
+  $('#diff').innerHTML=Object.entries(t.files).map(([p,c])=>`<div class="h">=== ${esc(p)}</div>${esc(c)}\n`).join('')||'<span class="h">(empty tree)</span>';
+};
+document.querySelectorAll('.tabs [data-t]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('.tabs [data-t]').forEach(x=>x.classList.toggle('on',x===b));
+  $('#filesView').style.display=b.dataset.t==='files'?'flex':'none';$('#histView').style.display=b.dataset.t==='history'?'flex':'none';
+});
+
+$('#repo').onchange=()=>{repo=$('#repo').value;resetThread();refresh()};
+$('#newRepo').onclick=async()=>{
+  const n=prompt('New Hub repo name (letters, digits, - _):');if(!n)return;
+  try{await api('/hub/repos/'+n,{method:'POST'});
+    await api(`/hub/repos/${n.toLowerCase()}/file`,{method:'PUT',body:JSON.stringify({path:'AGENTS.md',content:'# Agent memory\n\nStanding instructions for this agent. Edit me; I am loaded into the system prompt.\n',message:'init'})});
+    resetThread();await loadRepos(n.toLowerCase())}catch(e){alert(e.message)}
+};
+$('#delRepo').onclick=async()=>{if(repo&&confirm(`Delete repo "${repo}" and all history?`)){await api('/hub/repos/'+repo,{method:'DELETE'});resetThread();await loadRepos()}};
+$('#sysBtn').onclick=()=>{const s=$('#sys');s.style.display=s.style.display==='block'?'none':'block'};
+function resetThread(){thread=null;$('#msgs').innerHTML='';$('#threadLbl').textContent=''}
+$('#newThread').onclick=resetThread;
+
+function add(cls,txt){const d=document.createElement('div');d.className='m '+cls;d.textContent=txt;$('#msgs').append(d);scroll();return d}
+function scroll(){const m=$('#msgs');m.scrollTop=m.scrollHeight}
+const calls={};
+function toolCard(ev){
+  const d=document.createElement('details');d.className='tool'+(JSON.stringify(ev.args).includes('/memories/')?' hub':'');
+  const a=ev.args||{};const hint=a.file_path||a.path||a.pattern||'';
+  d.innerHTML=`<summary><b>${esc(ev.name)}</b> ${esc(String(hint))}${d.className.includes('hub')?'<span class="pill">hub</span>':''}</summary><pre>${esc(JSON.stringify(a,null,2))}</pre>`;
+  $('#msgs').append(d);calls[ev.id]=d;scroll()
+}
+async function send(text){
+  busy=true;$('#send').disabled=true;add('user',text);cur=null;let gotTok=false;
+  try{
+    const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo,prompt:text,thread_id:thread,model:$('#model').value,system_prompt:$('#sysText').value||null})});
+    const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+    for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
+      let i;while((i=buf.indexOf('\n\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+2);if(!line.startsWith('data: '))continue;
+        const ev=JSON.parse(line.slice(6));
+        if(ev.type==='thread'){thread=ev.thread_id;$('#threadLbl').textContent='thread '+thread.slice(0,8)}
+        else if(ev.type==='token'){if(!cur)cur=add('ai','');cur.textContent+=ev.text;gotTok=true;scroll()}
+        else if(ev.type==='tool_call'){cur=null;gotTok=false;toolCard(ev)}
+        else if(ev.type==='tool_result'){const d=calls[ev.id];if(d){const p=document.createElement('pre');p.textContent='→ '+ev.text;d.append(p)}}
+        else if(ev.type==='final'){if(!gotTok)add('ai',ev.text);cur=null;gotTok=false}
+        else if(ev.type==='error')add('ai err',ev.text);
+        else if(ev.type==='done')await refresh();
+      }}
+  }catch(e){add('ai err',String(e))}
+  busy=false;$('#send').disabled=false;$('#prompt').focus()
+}
+$('#f').onsubmit=e=>{e.preventDefault();const t=$('#prompt').value.trim();if(!t||busy||!repo)return;$('#prompt').value='';send(t)};
+$('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};
+
+(async()=>{
+  const ms=await api('/api/models');$('#model').innerHTML=ms.map(m=>`<option value="${m.id}">${m.label}</option>`).join('');
+  let rs=await api('/hub/repos');
+  if(!rs.length){await api('/hub/repos/my-agent',{method:'POST'});
+    await api('/hub/repos/my-agent/file',{method:'PUT',body:JSON.stringify({path:'AGENTS.md',content:'# Agent memory\n\nStanding instructions for this agent. Edit me; I am loaded into the system prompt.\n',message:'init'})})}
+  await loadRepos();
+})();
+</script>
+</body>
+</html>
