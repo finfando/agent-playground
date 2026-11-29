@@ -15,7 +15,7 @@ HUB_URL = os.environ.get("HUB_URL", "http://127.0.0.1:8000")
 store = HubStore(Path(os.environ.get("HUB_DATA", Path(__file__).parent.parent / "data" / "hub.json")))
 
 
-def make_memory(repo: str):
+def make_memory(repo: str, mode: str | None = None):
     client = Client(api_url=HUB_URL, api_key="local-playground", auto_batch_tracing=False)
     return ContextHubBackend(f"-/{repo}", client=client)
 
@@ -30,7 +30,7 @@ app = create_app(
     subtitle="ContextHubBackend → local Hub server",
     make_memory=make_memory,
     has_agents_md=lambda repo: "AGENTS.md" in _files(repo),
-    head=lambda repo: (store.repos[repo]["commits"][-1]["hash"] if store.repos.get(repo, {}).get("commits") else None),
+    head=lambda repo, mode=None: (store.repos[repo]["commits"][-1]["hash"] if store.repos.get(repo, {}).get("commits") else None),
     routers=[build_router(store)],
     admin=True,
     ensure_repo=lambda repo: store.repos.get(repo) or store.create(repo),

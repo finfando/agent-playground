@@ -6,13 +6,15 @@ your real code. Configuration (env):
 
     GITHUB_REPO     owner/name                      (required)
     GITHUB_TOKEN    fine-grained PAT, Contents: read+write (required)
-    GITHUB_BRANCH   default agent/memory (created from the default branch if missing)
-    GITHUB_PREFIX   default memory/
+    GITHUB_BRANCH   the TESTING branch, default agent/skills-testing (created from the default branch on first write)
+    GITHUB_MAIN_BRANCH  the published branch, default = the repo's default branch
+    GITHUB_PREFIX   folder holding the skills, default skills/
     GITHUB_API_URL  default https://api.github.com   (override for GHES / tests)
 """
 from __future__ import annotations
 
 import base64
+import copy
 import os
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
@@ -64,8 +66,8 @@ def summarize(changes: dict) -> str:
 
 class GitHub:
     def __init__(self, repo: str, token: str | None = None, branch: str = "agent/memory",
-                 prefix: str = "memory/", api_url: str | None = None):
-        self.repo, self.branch = repo, branch
+                 prefix: str = "skills/", api_url: str | None = None, main_branch: str | None = None):
+        self.repo, self.branch, self.main_branch = repo, branch, main_branch
         self.prefix = prefix.strip("/") + "/" if prefix.strip("/") else ""
         token = token or os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
         headers = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
@@ -80,8 +82,20 @@ class GitHub:
         repo = os.environ.get("GITHUB_REPO")
         if not repo or "/" not in repo:
             raise RuntimeError("Set GITHUB_REPO=owner/name (and GITHUB_TOKEN) to use a GitHub-backed playground.")
-        return cls(repo, branch=os.environ.get("GITHUB_BRANCH", "agent/memory"),
-                   prefix=os.environ.get("GITHUB_PREFIX", "memory/"))
+        return cls(repo, branch=os.environ.get("GITHUB_BRANCH", "agent/skills-testing"),
+                   prefix=os.environ.get("GITHUB_PREFIX", "skills/"),
+                   main_branch=os.environ.get("GITHUB_MAIN_BRANCH"))
+
+    def for_branch(self, branch: str) -> "GitHub":
+        """Same repo/prefix/connection (and blob cache), different branch."""
+        g = copy.copy(self)
+        g.branch = branch
+        return g
+
+    def resolved_main(self) -> str:
+        if not self.main_branch:
+            self.main_branch = self.default_branch()
+        return self.main_branch
 
     # ---- low level ----
     def request(self, method: str, path: str, **kw):

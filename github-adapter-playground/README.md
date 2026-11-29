@@ -1,5 +1,7 @@
 # github-adapter-playground  (Option A)
 
+Storage for the skills modes (default / editor / testing, see ../README.md).
+
 The SDK's **`ContextHubBackend` is reused unchanged**; only its client is swapped for
 `app/github_hub_client.py::GitHubHubClient`, which implements the two methods the backend calls:
 

@@ -1,7 +1,7 @@
 # Deep Agents Playground
 
-Chat playground for LangGraph **Deep Agents** where the agent's long-term memory is mounted at
-`/memories/` and backed by a *versioned* store. Three self-contained playgrounds share one UI and
+Chat playground for LangGraph **Deep Agents** backed by a *versioned* store: `/memories/` in the local Hub
+playground, and **skills** at `/skills/` (loaded through Deep Agents' skills support) in the two GitHub playgrounds. Three self-contained playgrounds share one UI and
 agent runner (`common/`) and differ only in **where memory lives**:
 
 | Catalog | Memory backend | Storage | Needs |
@@ -36,13 +36,32 @@ export GITHUB_REPO=you/your-store-repo GITHUB_TOKEN=github_pat_...
 uv run uvicorn --app-dir github-standalone-playground app.main:app --port 8000
 ```
 
-Without a model key you get the offline `demo` model (scripted; writes `/memories/notes.md`). For real models:
+Without a model key you get the offline `demo` model (scripted: lists skills in default/testing mode, creates one in editor mode). For real models:
 `export ANTHROPIC_API_KEY=...` (or `OPENAI_API_KEY`, which also needs `uv add langchain-openai`) before starting. Change `--port` freely.
+
+## Skills and modes (GitHub playgrounds)
+
+The repo folder `skills/` holds skills (`skills/<name>/SKILL.md` with `name`/`description` frontmatter). The agent
+runs in one of three modes, chosen in the header dropdown (switching starts a new thread):
+
+| Mode | Access | Skills come from | Use it to |
+|---|---|---|---|
+| **default** | read-only | `main` | behave like any consumer of the published skills |
+| **editor** | read/write | testing branch (`GITHUB_BRANCH`) | create and improve skills; every write is a commit on the testing branch |
+| **testing** | read-only | testing branch | try out what the editor wrote before it is published |
+
+- Read-only is enforced twice: Deep Agents `permissions` deny `write` under `/skills/**` (the model gets a permission error), **and**
+  the storage backend is wrapped so any mutation is refused even if something bypasses the tool layer.
+- Skills are re-listed on **every turn**, so a skill the editor just created shows up in its own next prompt.
+- The testing branch is created from `main` on the first editor write. Publishing testing → main is out of scope here: merge on GitHub.
+- The Files / History panel follows the mode (branch shown next to HEAD) and becomes read-only outside editor mode.
+- `hub-playground` has no branches, so it stays a plain `/memories/` playground without modes.
 
 ## The two GitHub options, side by side
 
-Both mount memory on a dedicated branch (default `agent/memory`, created from your default branch) under a
-folder (default `memory/`), so the agent can never touch your code. Your `main` is never written to.
+Both read `main` and read/write a dedicated testing branch (default `agent/skills-testing`) under a folder (default `skills/`),
+so the agent can never touch your code, and **nothing in the playground ever writes to `main`** (except the one-time README
+bootstrap of a completely empty repo).
 
 | | **Adapter** (`github-adapter-playground`) | **Standalone** (`github-standalone-playground`) |
 |---|---|---|
@@ -61,11 +80,11 @@ Details and the reasoning live in each catalog's README.
 
 ## GitHub setup
 - Token: fine-grained PAT on the target repo with **Contents: Read and write**. Never commit it.
-- Env: `GITHUB_REPO` (owner/name), `GITHUB_TOKEN`, optional `GITHUB_BRANCH` (default `agent/memory`),
-  `GITHUB_PREFIX` (default `memory/`), `GITHUB_API_URL` (GitHub Enterprise).
-- An **empty** repo is fine: on the first write the client creates an initial `README.md` commit on the default branch (the Git Data API can't write to a repo with no commits), then branches off it. After that `main` is never touched.
+- Env: `GITHUB_REPO` (owner/name), `GITHUB_TOKEN`, optional `GITHUB_BRANCH` (testing branch, default `agent/skills-testing`),
+  `GITHUB_MAIN_BRANCH` (default: the repo's default branch), `GITHUB_PREFIX` (default `skills/`), `GITHUB_API_URL` (GitHub Enterprise).
+- An **empty** repo is fine: on the first write the client creates an initial `README.md` commit on the default branch (the Git Data API can't write to a repo with no commits), then branches off it.
 - Use a different `GITHUB_BRANCH` per playground if you run both against the same repo.
-- In the UI the repo is fixed by config; History shows the branch's commits that touch the prefix.
+- In the UI the repo is fixed by config; History shows the current mode's branch (commits touching the prefix).
   Commit messages are tagged `[agent]` / `[user]` so you can tell who wrote what.
 
 ## Tests
