@@ -1,5 +1,7 @@
 # github-standalone-playground  (Option B)
 
+Storage for the skills modes (default / editor / testing, see ../README.md).
+
 `app/github_backend.py::GitHubBackend` implements `BackendProtocol` directly. No LangSmith types.
 
 - **Reads are live** (Contents API); ls/glob list from the Git tree (no blob downloads); grep fetches blobs.

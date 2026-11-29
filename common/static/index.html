@@ -55,6 +55,7 @@ pre.diff .a{background:var(--add)}pre.diff .d{background:var(--del)}pre.diff .h{
   <h1 id="title">Deep Agents Playground</h1><span class="mute" id="subtitle"></span>
   <label class="mute">Hub repo</label><select id="repo"></select>
   <button id="newRepo">+ New</button><button id="delRepo" title="Delete repo">🗑</button>
+  <span id="modeBox" style="display:none"><label class="mute">Mode</label> <select id="mode"></select></span>
   <label class="mute">Model</label><select id="model"></select>
   <button id="sysBtn">System prompt</button>
   <button id="newThread">New thread</button>
@@ -76,7 +77,7 @@ pre.diff .a{background:var(--add)}pre.diff .d{background:var(--del)}pre.diff .h{
     <div class="list" id="fileList"></div>
     <div class="main">
       <textarea id="editor" placeholder="Select a file, or create one below" spellcheck="false"></textarea>
-      <div class="bar"><input id="path" placeholder="path/in/repo.md (mounted at /memories/…)"><button id="save" class="primary">Commit</button><button id="del">Delete</button></div>
+      <div class="bar"><input id="path" placeholder="path/in/repo.md (mounted at /memories/…)"><span class="pill" id="roPill" style="display:none">read-only</span><button id="save" class="primary">Commit</button><button id="del">Delete</button></div>
     </div>
   </div>
   <div class="body" id="histView" style="display:none">
@@ -88,8 +89,8 @@ pre.diff .a{background:var(--add)}pre.diff .d{background:var(--del)}pre.diff .h{
 
 <script>
 const $=s=>document.querySelector(s);
-const api=(p,o={})=>fetch(p,{headers:{'content-type':'application/json'},...o}).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);return r.json()});
-let repo=null,thread=null,head=null,files={},cur=null,commits=[],selCommit=null,busy=false;
+const api=(p,o={})=>fetch(p.startsWith('/hub/')&&mode?p+(p.includes('?')?'&':'?')+'mode='+encodeURIComponent(mode):p,{headers:{'content-type':'application/json'},...o}).then(async r=>{if(!r.ok)throw new Error((await r.json().catch(()=>({}))).detail||r.statusText);return r.json()});
+let mode=null,cfg={modes:null},repo=null,thread=null,head=null,files={},cur=null,commits=[],selCommit=null,busy=false;
 const esc=s=>s.replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
 
 async function loadRepos(sel){
@@ -101,12 +102,16 @@ async function refresh(){
   if(!repo){files={};commits=[];head=null;renderFiles();renderCommits();return}
   const t=await api(`/hub/repos/${repo}/tree`);files=t.files;head=t.hash;
   commits=await api(`/hub/repos/${repo}/commits`);
-  $('#headLbl').textContent=head?`HEAD ${head.slice(0,8)} · ${commits.length} commits`:'no commits yet';
+  const br=curMode()?curMode().branch+' · ':'';$('#headLbl').textContent=br+(head?`HEAD ${head.slice(0,8)} · ${commits.length} commits`:'no commits yet');applyReadOnly();
   renderFiles();renderCommits();
 }
+function curMode(){return cfg.modes?cfg.modes.find(m=>m.id===mode):null}
+function applyReadOnly(){const m=curMode(),ro=!!m&&!m.writable;
+  $('#editor').readOnly=ro;$('#path').disabled=ro;$('#save').disabled=ro;$('#del').disabled=ro;$('#restore').disabled=ro;$('#roPill').style.display=ro?'':'none';
+  $('#editor').placeholder=ro?`Read-only in ${m.id} mode (branch ${m.branch}). Switch to Editor mode to change files.`:'Select a file, or create one below'}
 function renderFiles(){
   const ps=Object.keys(files).sort();
-  $('#fileList').innerHTML=ps.length?ps.map(p=>`<div data-p="${esc(p)}" class="${p===$('#path').value?'on':''}">${esc(p)}</div>`).join(''):'<div class="empty">Empty repo. Ask the agent to save something to /memories/, or commit a file here.</div>';
+  $('#fileList').innerHTML=ps.length?ps.map(p=>`<div data-p="${esc(p)}" class="${p===$('#path').value?'on':''}">${esc(p)}</div>`).join(''):`<div class="empty">${cfg.modes?`No skills on branch <b>${esc(curMode().branch)}</b> yet.`+(curMode().writable?' Ask the agent to create one, or add skill-name/SKILL.md here.':' Switch to Editor mode to create some.'):'Empty repo. Ask the agent to save something to /memories/, or commit a file here.'}</div>`;
 }
 $('#fileList').onclick=e=>{const p=e.target.dataset?.p;if(p){$('#path').value=p;$('#editor').value=files[p];renderFiles()}};
 $('#save').onclick=async()=>{
@@ -151,6 +156,8 @@ $('#delRepo').onclick=async()=>{if(repo&&confirm(`Delete repo "${repo}" and all 
 $('#sysBtn').onclick=()=>{const s=$('#sys');s.style.display=s.style.display==='block'?'none':'block'};
 function resetThread(){thread=null;$('#msgs').innerHTML='';$('#threadLbl').textContent=''}
 $('#newThread').onclick=resetThread;
+$('#mode').onchange=()=>{mode=$('#mode').value;try{localStorage.setItem('mode',mode)}catch(e){}resetThread();$('#path').value='';$('#editor').value='';selCommit=null;$('#diff').innerHTML='<span class="h">Select a commit</span>';refresh();
+  add('ai',`Switched to ${curMode().label}. New thread started.`)};
 
 function add(cls,txt){const d=document.createElement('div');d.className='m '+cls;d.textContent=txt;$('#msgs').append(d);scroll();return d}
 function scroll(){const m=$('#msgs');m.scrollTop=m.scrollHeight}
@@ -164,7 +171,7 @@ function toolCard(ev){
 async function send(text){
   busy=true;$('#send').disabled=true;add('user',text);cur=null;let gotTok=false;
   try{
-    const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo,prompt:text,thread_id:thread,model:$('#model').value,system_prompt:$('#sysText').value||null})});
+    const r=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({repo,prompt:text,thread_id:thread,model:$('#model').value,system_prompt:$('#sysText').value||null,mode})});
     const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
     for(;;){const {done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});
       let i;while((i=buf.indexOf('\n\n'))>=0){const line=buf.slice(0,i);buf=buf.slice(i+2);if(!line.startsWith('data: '))continue;
@@ -184,7 +191,10 @@ $('#f').onsubmit=e=>{e.preventDefault();const t=$('#prompt').value.trim();if(!t|
 $('#prompt').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('#f').requestSubmit()}};
 
 (async()=>{
-  const cfg=await api('/api/config');document.title=cfg.title;$('#title').textContent=cfg.title;$('#subtitle').textContent=cfg.subtitle;
+  cfg=await api('/api/config');document.title=cfg.title;$('#title').textContent=cfg.title;$('#subtitle').textContent=cfg.subtitle;
+  if(cfg.modes){mode=localStorage.getItem('mode');if(!cfg.modes.some(m=>m.id===mode))mode=cfg.default_mode;
+    $('#modeBox').style.display='';$('#mode').innerHTML=cfg.modes.map(m=>`<option value="${m.id}">${m.label}</option>`).join('');$('#mode').value=mode;
+    $('#sysText').placeholder='Custom system prompt (blank = the mode\'s default prompt)';$('#path').placeholder=`path/in/skills.md (mounted at ${cfg.mount}…)`}
   if(!cfg.admin){$('#newRepo').style.display=$('#delRepo').style.display='none'}
   const ms=await api('/api/models');$('#model').innerHTML=ms.map(m=>`<option value="${m.id}">${m.label}</option>`).join('');
   let rs=await api('/hub/repos');
