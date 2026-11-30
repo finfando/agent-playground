@@ -1,7 +1,7 @@
 # Deep Agents Playground
 
 Chat playground for LangGraph **Deep Agents** backed by a *versioned* store: `/memories/` in the local Hub
-playground, and **skills** at `/skills/` (loaded through Deep Agents' skills support) in the GitHub and Postgres playgrounds. Four self-contained playgrounds share one UI and
+playground, and **skills** at `/skills/` (loaded through Deep Agents' skills support) in the GitHub and Postgres playgrounds. Four self-contained playgrounds (plus one example server) share one UI and
 agent runner (`common/`) and differ only in **where memory lives**:
 
 | Catalog | Memory backend | Storage | Needs |
@@ -10,6 +10,7 @@ agent runner (`common/`) and differ only in **where memory lives**:
 | [`github-adapter-playground/`](github-adapter-playground) | stock `ContextHubBackend` + `GitHubHubClient` | a branch + folder of a GitHub repo | `GITHUB_REPO`, `GITHUB_TOKEN` |
 | [`github-standalone-playground/`](github-standalone-playground) | custom `GitHubBackend(BackendProtocol)` | same | same |
 | [`postgres-playground/`](postgres-playground) | stock `ContextHubBackend` + `PostgresHubClient` | SQL tables (Postgres, or SQLite by default) | optional `DATABASE_URL` |
+| [`hub-server-postgres/`](hub-server-postgres) | *(example server, no agent UI)*: a Context-Hub-compatible HTTP API over the same SQL store | Postgres or SQLite | optional `DATABASE_URL` |
 
 Requires [uv](https://docs.astral.sh/uv/). From the repo root (first run creates `.venv` and installs everything):
 
@@ -102,7 +103,7 @@ The Postgres playground keeps the Context Hub *interface* (commits, parent hashe
 | Namespacing | built in (namespace factory) | you add it (here: repo name) |
 | Code | none | ~100 lines + schema |
 
-Schema (`postgres-playground/app/pgstore.py`): `blobs` (content-addressed), `commits`, `trees` (snapshot per commit), `refs`
+Schema (`common/pgstore.py`): `blobs` (content-addressed), `commits`, `trees` (snapshot per commit), `refs`
 (`main`, `testing`). A write inserts blobs + commit + tree and moves the ref with `UPDATE ... WHERE commit = :parent`; zero rows
 updated means someone else won, the whole transaction rolls back, and the caller gets a conflict. Trees are full snapshots per
 commit, which is simple and fine for small skill sets but would want delta storage for thousands of files.
