@@ -97,6 +97,17 @@ class PgStore:
         with self.engine.begin() as c:
             self._insert_ignore(c, repos, [{"name": repo, "created_at": _now()}])
 
+    def delete_repo(self, repo: str) -> None:
+        """Remove a repo and everything it owns (used by the Hub-compatible HTTP server)."""
+        with self.engine.begin() as c:
+            hs = c.execute(sa.select(commits.c.hash).where(commits.c.repo == repo)).scalars().all()
+            for chunk in range(0, len(hs), 500):
+                c.execute(trees.delete().where(trees.c.commit.in_(hs[chunk:chunk + 500])))
+            c.execute(commits.delete().where(commits.c.repo == repo))
+            c.execute(refs.delete().where(refs.c.repo == repo))
+            c.execute(repos.delete().where(repos.c.name == repo))
+            # blobs are content-addressed and shared across repos; unreferenced ones are left for a GC job
+
     # ---------------- reads ----------------
     def head(self, repo: str, ref: str) -> str | None:
         with self.engine.connect() as c:

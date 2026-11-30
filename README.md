@@ -9,7 +9,7 @@ agent runner (`common/`) and differ only in **where memory lives**:
 | [`hub-playground/`](hub-playground) | stock `ContextHubBackend` | local Context-Hub-compatible server (`data/hub.json`) | nothing |
 | [`github-adapter-playground/`](github-adapter-playground) | stock `ContextHubBackend` + `GitHubHubClient` | a branch + folder of a GitHub repo | `GITHUB_REPO`, `GITHUB_TOKEN` |
 | [`github-standalone-playground/`](github-standalone-playground) | custom `GitHubBackend(BackendProtocol)` | same | same |
-| [`postgres-playground/`](postgres-playground) | stock `ContextHubBackend` + `PostgresHubClient` | SQL tables (Postgres, or SQLite by default) | optional `DATABASE_URL` |
+| [`postgres-playground/`](postgres-playground) | stock `ContextHubBackend` + `PostgresHubClient` (also ships a Hub-compatible HTTP server on the same tables) | SQL tables (Postgres, or SQLite by default) | optional `DATABASE_URL` |
 
 Requires [uv](https://docs.astral.sh/uv/). From the repo root (first run creates `.venv` and installs everything):
 
