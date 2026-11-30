@@ -77,7 +77,7 @@ pre.diff .a{background:var(--add)}pre.diff .d{background:var(--del)}pre.diff .h{
     <div class="list" id="fileList"></div>
     <div class="main">
       <textarea id="editor" placeholder="Select a file, or create one below" spellcheck="false"></textarea>
-      <div class="bar"><input id="path" placeholder="path/in/repo.md (mounted at /memories/…)"><span class="pill" id="roPill" style="display:none">read-only</span><button id="save" class="primary">Commit</button><button id="del">Delete</button></div>
+      <div class="bar"><input id="path" placeholder="path/in/repo.md (mounted at /memories/…)"><span class="pill" id="roPill" style="display:none">read-only</span><button id="publish" style="display:none" title="Fast-forward main to the testing branch">Publish → main</button><button id="save" class="primary">Commit</button><button id="del">Delete</button></div>
     </div>
   </div>
   <div class="body" id="histView" style="display:none">
@@ -106,7 +106,7 @@ async function refresh(){
   renderFiles();renderCommits();
 }
 function curMode(){return cfg.modes?cfg.modes.find(m=>m.id===mode):null}
-function applyReadOnly(){const m=curMode(),ro=!!m&&!m.writable;
+function applyReadOnly(){const m=curMode(),ro=!!m&&!m.writable;$('#publish').style.display=(cfg.publish&&m&&m.writable)?'':'none';
   $('#editor').readOnly=ro;$('#path').disabled=ro;$('#save').disabled=ro;$('#del').disabled=ro;$('#restore').disabled=ro;$('#roPill').style.display=ro?'':'none';
   $('#editor').placeholder=ro?`Read-only in ${m.id} mode (branch ${m.branch}). Switch to Editor mode to change files.`:'Select a file, or create one below'}
 function renderFiles(){
@@ -117,6 +117,10 @@ $('#fileList').onclick=e=>{const p=e.target.dataset?.p;if(p){$('#path').value=p;
 $('#save').onclick=async()=>{
   if(!repo)return;const p=$('#path').value.trim();if(!p)return alert('Enter a path');
   try{await api(`/hub/repos/${repo}/file`,{method:'PUT',body:JSON.stringify({path:p,content:$('#editor').value})});await refresh()}catch(e){alert(e.message)}
+};
+$('#publish').onclick=async()=>{
+  if(!confirm('Fast-forward main to the testing branch? Default-mode agents will then see these skills.'))return;
+  try{const r=await api(`/hub/repos/${repo}/publish`,{method:'POST'});add('ai','Published: main is now at '+r.hash.slice(0,8)+'. Switch to Default mode to see it.');await refresh()}catch(e){alert(e.message)}
 };
 $('#del').onclick=async()=>{
   const p=$('#path').value.trim();if(!p||!(p in files))return;

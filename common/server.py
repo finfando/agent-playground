@@ -39,6 +39,7 @@ def create_app(
     mount: str = "/memories/",
     modes: dict[str, Mode] | None = None,
     branch_of: Callable[[str], str] | None = None,
+    extra_config: dict | None = None,
 ) -> FastAPI:
     """`make_memory(repo, mode)` is called per run so each run sees edits made in the UI.
     With `modes`, the mount holds *skills* (loaded via Deep Agents' skills support) instead of memory."""
@@ -52,7 +53,7 @@ def create_app(
 
     @app.get("/api/config")
     def config():
-        out = {"title": title, "subtitle": subtitle, "admin": admin, "mount": mount, "modes": None}
+        out = {"title": title, "subtitle": subtitle, "admin": admin, "mount": mount, "modes": None, **(extra_config or {})}
         if modes:
             out["modes"] = [{"id": m.id, "label": m.label, "writable": m.writable,
                              "branch": branch_of(m.id) if branch_of else m.source} for m in modes.values()]

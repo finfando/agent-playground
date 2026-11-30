@@ -1,7 +1,7 @@
 # Deep Agents Playground
 
 Chat playground for LangGraph **Deep Agents** backed by a *versioned* store: `/memories/` in the local Hub
-playground, and **skills** at `/skills/` (loaded through Deep Agents' skills support) in the two GitHub playgrounds. Three self-contained playgrounds share one UI and
+playground, and **skills** at `/skills/` (loaded through Deep Agents' skills support) in the GitHub and Postgres playgrounds. Four self-contained playgrounds share one UI and
 agent runner (`common/`) and differ only in **where memory lives**:
 
 | Catalog | Memory backend | Storage | Needs |
@@ -9,6 +9,7 @@ agent runner (`common/`) and differ only in **where memory lives**:
 | [`hub-playground/`](hub-playground) | stock `ContextHubBackend` | local Context-Hub-compatible server (`data/hub.json`) | nothing |
 | [`github-adapter-playground/`](github-adapter-playground) | stock `ContextHubBackend` + `GitHubHubClient` | a branch + folder of a GitHub repo | `GITHUB_REPO`, `GITHUB_TOKEN` |
 | [`github-standalone-playground/`](github-standalone-playground) | custom `GitHubBackend(BackendProtocol)` | same | same |
+| [`postgres-playground/`](postgres-playground) | stock `ContextHubBackend` + `PostgresHubClient` | SQL tables (Postgres, or SQLite by default) | optional `DATABASE_URL` |
 
 Requires [uv](https://docs.astral.sh/uv/). From the repo root (first run creates `.venv` and installs everything):
 
@@ -36,10 +37,17 @@ export GITHUB_REPO=you/your-store-repo GITHUB_TOKEN=github_pat_...
 uv run uvicorn --app-dir github-standalone-playground app.main:app --port 8000
 ```
 
+**4. Postgres** (SQLite file in `postgres-playground/data/` unless `DATABASE_URL` is set; needs a UTF8 database):
+
+```bash
+export DATABASE_URL=postgresql+psycopg://user:pass@localhost:5432/skills   # optional
+uv run uvicorn --app-dir postgres-playground app.main:app --port 8000
+```
+
 Without a model key you get the offline `demo` model (scripted: lists skills in default/testing mode, creates one in editor mode). For real models:
 `export ANTHROPIC_API_KEY=...` (or `OPENAI_API_KEY`, which also needs `uv add langchain-openai`) before starting. Change `--port` freely.
 
-## Skills and modes (GitHub playgrounds)
+## Skills and modes (GitHub and Postgres playgrounds)
 
 The repo folder `skills/` holds skills (`skills/<name>/SKILL.md` with `name`/`description` frontmatter). The agent
 runs in one of three modes, chosen in the header dropdown (switching starts a new thread):
@@ -55,6 +63,7 @@ runs in one of three modes, chosen in the header dropdown (switching starts a ne
 - Skills are re-listed on **every turn**, so a skill the editor just created shows up in its own next prompt.
 - The testing branch is created from `main` on the first editor write. Publishing testing → main is out of scope here: merge on GitHub.
 - The Files / History panel follows the mode (branch shown next to HEAD) and becomes read-only outside editor mode.
+- The Postgres playground has the same modes with `main` and `testing` as branch heads in the database, plus a **Publish → main** button (fast-forward) in editor mode, since there is no GitHub PR to merge.
 - `hub-playground` has no branches, so it stays a plain `/memories/` playground without modes.
 
 ## The two GitHub options, side by side
@@ -78,6 +87,26 @@ bootstrap of a completely empty repo).
 
 Details and the reasoning live in each catalog's README.
 
+## Postgres playground vs. Deep Agents' `StoreBackend`
+
+The Postgres playground keeps the Context Hub *interface* (commits, parent hashes, atomic batches) and swaps GitHub for SQL.
+`PostgresHubClient` implements the two methods `ContextHubBackend` calls (`pull_agent`, `push_agent`), exactly like `GitHubHubClient`.
+
+| | `StoreBackend` + `PostgresStore` | `ContextHubBackend` + `PostgresHubClient` (this repo) |
+|---|---|---|
+| Model | current state, one item per file | commits: parent, author, message, full tree snapshot |
+| History / diff / restore | none (build it) | built in |
+| Multi-file atomicity | none | one transaction per batch |
+| Concurrent writers | last write wins | compare-and-swap on the branch head; loser gets a conflict and the SDK rebases + retries |
+| Reads | per-operation queries | whole tree pulled and cached (fine for skill-sized trees) |
+| Namespacing | built in (namespace factory) | you add it (here: repo name) |
+| Code | none | ~100 lines + schema |
+
+Schema (`postgres-playground/app/pgstore.py`): `blobs` (content-addressed), `commits`, `trees` (snapshot per commit), `refs`
+(`main`, `testing`). A write inserts blobs + commit + tree and moves the ref with `UPDATE ... WHERE commit = :parent`; zero rows
+updated means someone else won, the whole transaction rolls back, and the caller gets a conflict. Trees are full snapshots per
+commit, which is simple and fine for small skill sets but would want delta storage for thousands of files.
+
 ## GitHub setup
 - Token: fine-grained PAT on the target repo with **Contents: Read and write**. Never commit it.
 - Env: `GITHUB_REPO` (owner/name), `GITHUB_TOKEN`, optional `GITHUB_BRANCH` (testing branch, default `agent/skills-testing`),
@@ -89,8 +118,19 @@ Details and the reasoning live in each catalog's README.
 
 ## Tests
 ```bash
+uv run pytest tests -q                       # fake GitHub + SQLite
+```
+To also run the Postgres tests against a real server (they **drop and recreate the store's tables**, so use a throwaway
+database; it must be UTF8):
+
+```bash
+docker run -d --name pgtest -p 5433:5432 -e POSTGRES_HOST_AUTH_METHOD=trust postgres:16
+export TEST_PG_URL=postgresql+psycopg://postgres@127.0.0.1:5433/postgres
 uv run pytest tests -q
 ```
+The Postgres tests include a real 8-thread race on the branch head (exactly one writer wins) and check that a rejected commit
+leaves no partial state.
+
 `tests/fake_github.py` is an in-memory GitHub that reproduces the failure modes that matter
 (non-fast-forward ref update → 422, stale/missing file sha → 409/422, empty repo → 409). Both GitHub backends run through the
 same behavioural contract (read/write/edit/ls/grep/glob/delete/upload/download, prefix isolation,

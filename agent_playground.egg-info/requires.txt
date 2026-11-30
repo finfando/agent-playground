@@ -1,5 +1,0 @@
-deepagents
-fastapi
-uvicorn[standard]
-httpx
-langchain-anthropic
