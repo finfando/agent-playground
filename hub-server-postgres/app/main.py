@@ -3,11 +3,11 @@
 Speaks the subset of the LangSmith Hub HTTP API that `langsmith.Client.pull_agent / push_agent / list_agents /
 delete_agent` use, so ANY client of the Hub API (the stock `ContextHubBackend`, non-Python callers, other
 services) can use your own database instead of LangSmith. It stores data in the same tables as the in-process
-`PostgresHubClient` (see pgstore.py), so the two can be mixed.
+`PostgresHubClient` (see ../../postgres-playground), so the two can be mixed.
 
     DATABASE_URL=postgresql+psycopg://user:pass@host/db     (default: SQLite file in ./data)
     HUB_API_KEY=secret                                       (optional; clients send it as `x-api-key`)
-    uv run uvicorn --app-dir postgres-playground app.hub_server:app --port 8100
+    uv run uvicorn --app-dir hub-server-postgres app.main:app --port 8100
 
 Mapping:  hub repo  ->  one repo in PgStore, ONE linear history (the `main` ref).
 The Hub API has no branches, so a main/testing split over HTTP means two repos (e.g. `skills`, `skills-testing`).
@@ -27,7 +27,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException, Request
 
 from common.github_api import summarize
 
-from .pgstore import MAIN, Conflict, NotFound, PgStore, commits, repos
+from common.pgstore import MAIN, Conflict, NotFound, PgStore, commits, repos
 
 TENANT, TENANT_ID = "local", "00000000-0000-0000-0000-000000000001"
 REF = MAIN
@@ -138,7 +138,7 @@ def build_router(store: PgStore, api_key: str | None = None) -> APIRouter:
 
 def create_app(store: PgStore | None = None, api_key: str | None = None) -> FastAPI:
     if store is None:
-        url = os.environ.get("DATABASE_URL") or f"sqlite:///{Path(__file__).parent.parent / 'data' / 'skills.db'}"
+        url = os.environ.get("DATABASE_URL") or f"sqlite:///{Path(__file__).parent.parent / 'data' / 'hub.db'}"
         store = PgStore(url)
     app = FastAPI(title="Context-Hub-compatible server (Postgres)")
     app.include_router(build_router(store, api_key or os.environ.get("HUB_API_KEY")))

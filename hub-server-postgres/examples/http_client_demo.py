@@ -1,9 +1,9 @@
 """Use the Postgres-backed Hub server through the *stock* langsmith client + ContextHubBackend.
 
     # terminal 1
-    uv run uvicorn --app-dir postgres-playground app.hub_server:app --port 8100
+    uv run uvicorn --app-dir hub-server-postgres app.main:app --port 8100
     # terminal 2
-    uv run python postgres-playground/examples/http_client_demo.py
+    uv run python hub-server-postgres/examples/http_client_demo.py
 
 Nothing here knows about Postgres: it is the same code you would point at LangSmith's hosted Hub, with only
 `api_url` changed. (LANGSMITH_ENDPOINT=http://localhost:8100 works too.)

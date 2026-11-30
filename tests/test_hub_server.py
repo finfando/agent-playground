@@ -1,10 +1,12 @@
-"""postgres-playground/app/hub_server.py: a Hub-API-compatible HTTP server on SQL, driven by the *stock* langsmith
+"""hub-server-postgres/app/main.py: a Hub-API-compatible HTTP server on SQL, driven by the *stock* langsmith
 client + ContextHubBackend over real HTTP (SQLite and real Postgres)."""
 from __future__ import annotations
 
 import importlib
-import os
+import importlib.util
+import pathlib
 import socket
+import sys
 import threading
 import time
 
@@ -15,6 +17,21 @@ from langsmith import Client
 from langsmith.utils import LangSmithConflictError, LangSmithNotFoundError
 
 from tests.test_postgres import pg  # noqa: F401  (fixture: loads pgapp, clean tables, SQLite and Postgres)
+
+
+HUB_DIR = pathlib.Path(__file__).parent.parent / "hub-server-postgres"
+
+
+def load_hub_module():
+    """Import hub-server-postgres/app as package `hubapp` (hyphenated dir, so not importable by name)."""
+    for m in [m for m in sys.modules if m == "hubapp" or m.startswith("hubapp.")]:
+        del sys.modules[m]
+    spec = importlib.util.spec_from_file_location("hubapp", HUB_DIR / "app" / "__init__.py",
+                                                  submodule_search_locations=[str(HUB_DIR / "app")])
+    pkg = importlib.util.module_from_spec(spec)
+    sys.modules["hubapp"] = pkg
+    spec.loader.exec_module(pkg)
+    return importlib.import_module("hubapp.main")
 
 
 class Serve:
@@ -42,7 +59,7 @@ class Serve:
 def hub(pg, monkeypatch):  # noqa: F811
     monkeypatch.setenv("HUB_SERVER_AUTOSTART", "0")
     main, pgstore, client_mod = pg
-    mod = importlib.import_module("pgapp.hub_server")
+    mod = load_hub_module()
     with Serve(mod.create_app(main.store)) as srv:
         yield srv, main, pgstore, client_mod, mod
 
